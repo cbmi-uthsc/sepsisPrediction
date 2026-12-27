@@ -51,8 +51,13 @@ class tsuspicion:
 
         ABX_BC_pid_offset = pd.merge(medication_subset_filt[['patientunitstayid', 'drugorderoffset']], treatment_microlab[['patientunitstayid', 'culturetakenoffset']], on='patientunitstayid', how='inner').drop_duplicates()
         # For each PID, the difference of each blood culture and each antibiotics time is calculated 
-        ABX_BC_pid_offset.loc[(ABX_BC_pid_offset['drugorderoffset'] < ABX_BC_pid_offset['culturetakenoffset']) & (ABX_BC_pid_offset['culturetakenoffset'] - ABX_BC_pid_offset['drugorderoffset']  <=24*3600), 'tSuspicion'] = pd.DataFrame([ABX_BC_pid_offset['culturetakenoffset'], ABX_BC_pid_offset['drugorderoffset']]).min()
-        ABX_BC_pid_offset.loc[(ABX_BC_pid_offset['culturetakenoffset'] < ABX_BC_pid_offset['drugorderoffset']) & (ABX_BC_pid_offset['drugorderoffset'] - ABX_BC_pid_offset['culturetakenoffset']  <=72*3600), 'tSuspicion'] = pd.DataFrame([ABX_BC_pid_offset['drugorderoffset'], ABX_BC_pid_offset['culturetakenoffset']]).min()
+        # eICU offsets are in minutes relative to unit admission.
+        order = ABX_BC_pid_offset['drugorderoffset']
+        culture = ABX_BC_pid_offset['culturetakenoffset']
+        order_first = (order < culture) & (culture - order <= 24 * 60)
+        culture_first = (culture < order) & (order - culture <= 72 * 60)
+        first_offset = pd.DataFrame([order, culture]).min()
+        ABX_BC_pid_offset['tSuspicion'] = first_offset.where(order_first | culture_first)
 
         ABX_BC_pid_offset.drop_duplicates(inplace=True)
         ABX_BC_pid_offset_Clean = ABX_BC_pid_offset[np.isfinite(ABX_BC_pid_offset['tSuspicion'])]
@@ -65,9 +70,6 @@ class tsuspicion:
         suspicionMax.columns = suspicionMax.columns.droplevel(0)
         suspicionMax.to_csv("ABX_BC_pid_offset_Clean_TsuspicionMax.csv", sep=',')
 
-        patientIDs_IV = suspicionUnique.patientunitstayid.unique().tolist()
-        patientIDs_IV_sub = pd.DataFrame(patientIDs_IV)
-        patientIDs_IV_sub.columns=['patientunitstayid']
         del medication_subset_filt
         del antibiotics_list
         
